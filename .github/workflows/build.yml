@@ -45,15 +45,12 @@ jobs:
           dl /tmp/src-arch/p7.tar.gz "$W/uploads/e9915236010c0b79699031338c66496a/espi-09977b-patch.tar.gz" 06d50120002105ffeaf7c894b83e70234816ddda1562e30591de3222e9fa7b45
           dl /tmp/src-arch/p8.tar.gz "$W/uploads/85fb72005789bb9cc8e38cd1657e49d6/espi-09977c-patch.tar.gz" 225a69b9db051d623521baac387dd653924183213b3e98f72138b9d48bb488c5
           dl /tmp/src-arch/p9.tar.gz "$W/uploads/84bbd511942cfca314419e0357902bf6/espi-09978-patch.tar.gz" b576d667165ab89bd386fe6289f49f99f5b0a27c1c4cade54eb8d1a88e501284
+          dl /tmp/src-arch/p10.tar.gz "$W/uploads/d9b1d78def23c99e270bc815ead6f273/espi-09978b-patch.tar.gz" 6e77039fcedc879ada1f74b722ffb3edc3ae0c6bf01113805a1a9a98b905029c
           dl /tmp/src-arch/p11.tar.gz "$W/uploads/b5ca2dfdcacca45fe3c278611b30ea77/espi-09979-patch.tar.gz" 55db40f2c9bbed8591c2a8633534c1c00914b07b1ee37ad344513c746eff6186
           dl /tmp/src-arch/p12.tar.gz "$W/uploads/eb904d1a09b4a93782c02e16ed4816da/espi-09980-patch.tar.gz" 4216ae9e528c3c3d9914424ca6974b21ce3c9749c83568c0ac467bde32eb1643
-          echo "6e77039fcedc879ada1f74b722ffb3edc3ae0c6bf01113805a1a9a98b905029c  ci_assets/09978b-patch.tar.gz" | sha256sum -c -
           rm -rf src && mkdir -p src
           tar xzf /tmp/src-arch/base.tar.gz -C src
-          for p in p1 p2 p3 p4 p5 p6 p7 p8 p9; do tar xzf /tmp/src-arch/$p.tar.gz -C src; done
-          tar xzf ci_assets/09978b-patch.tar.gz -C src
-          tar xzf /tmp/src-arch/p11.tar.gz -C src
-          tar xzf /tmp/src-arch/p12.tar.gz -C src
+          for p in p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12; do tar xzf /tmp/src-arch/$p.tar.gz -C src; done
           echo "source assembled: base 09972 + patches 09973..09978 + fix 09978b + 09979 + 09980"
           grep -m1 versionName src/app/build.gradle.kts
           grep -m1 versionCode src/app/build.gradle.kts
