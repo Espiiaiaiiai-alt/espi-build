@@ -1,0 +1,131 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Fetch source (base 09972 + patches 09973..09980)
+        run: |
+          set -euo pipefail
+          UA="Mozilla/5.0 (X11; Linux x86_64)"
+          W="https://gitlab.com/espi-dev/espi-data-mirror/-/wikis"
+          dl() {
+            local out="$1" url="$2" sha="$3"
+            for i in 1 2 3 4 5 6; do
+              if curl -fsSL --retry 3 --retry-delay 10 --retry-all-errors --max-time 600 -A "$UA" -o "$out" "$url"; then break; fi
+              echo "retry $i for $out"; sleep 20
+            done
+            echo "$sha  $out" | sha256sum -c -
+          }
+          mkdir -p /tmp/src-arch
+          dl /tmp/src-arch/base.tar.gz "$W/uploads/dd66c16ed4f7c0ce2990ece9927a5ec3/espi-09972-src.tar.gz" 42509a4e170e7ad10c7df5e7d5f5cee3647a30c0edd72812391ada6245329b33
+          dl /tmp/src-arch/p1.tar.gz "$W/uploads/f2b8bb312975345eea69bb16e225a4d4/espi-09973-patch.tar.gz" 9687635e276c78d2398e09bf7f143be76e0d481f452c9b53a16a59ad6f65db80
+          dl /tmp/src-arch/p2.tar.gz "$W/uploads/f83323332ea215ccbb3637934a28ade3/espi-09974-patch.tar.gz" 1602bf69d296aa1d6ea32026fd90c2bbf71cb7cab7cd81005c4e5987bfd03648
+          dl /tmp/src-arch/p3.tar.gz "$W/uploads/12f5a95cce663053d016d42f6d95ff3e/espi-09974-patch3.tar.gz" ab37101b3b1f6b252ae8088dec9b10d2bd2e2e90c33e0ddbea0b2d2e5860e2e2
+          dl /tmp/src-arch/p4.tar.gz "$W/uploads/182a75105be4bf2de024ba64e4b4cc34/espi-09975-patch.tar.gz" af9971e2a8ecb4a65d54e39f24d835116d3b17955b7c70946cad62520f2deee4
+          dl /tmp/src-arch/p5.tar.gz "$W/uploads/e21798b4c67bc9bb0e472dac977e3585/espi-09976-patch.tar.gz" 318059c2f7200791859b18e1f8465a0d22d0e019f5213f25a9dffdf2f32ae48d
+          dl /tmp/src-arch/p6.tar.gz "$W/uploads/c46d6bc459d2d80a105fd55a9d5e8cf7/espi-09977-patch.tar.gz" 5cc8a5b900cc78f2da827f843adcab8787fa433ab6c1b2bb9875f83d292ab282
+          dl /tmp/src-arch/p7.tar.gz "$W/uploads/e9915236010c0b79699031338c66496a/espi-09977b-patch.tar.gz" 06d50120002105ffeaf7c894b83e70234816ddda1562e30591de3222e9fa7b45
+          dl /tmp/src-arch/p8.tar.gz "$W/uploads/85fb72005789bb9cc8e38cd1657e49d6/espi-09977c-patch.tar.gz" 225a69b9db051d623521baac387dd653924183213b3e98f72138b9d48bb488c5
+          dl /tmp/src-arch/p9.tar.gz "$W/uploads/84bbd511942cfca314419e0357902bf6/espi-09978-patch.tar.gz" b576d667165ab89bd386fe6289f49f99f5b0a27c1c4cade54eb8d1a88e501284
+          dl /tmp/src-arch/p11.tar.gz "$W/uploads/b5ca2dfdcacca45fe3c278611b30ea77/espi-09979-patch.tar.gz" 55db40f2c9bbed8591c2a8633534c1c00914b07b1ee37ad344513c746eff6186
+          dl /tmp/src-arch/p12.tar.gz "$W/uploads/eb904d1a09b4a93782c02e16ed4816da/espi-09980-patch.tar.gz" 4216ae9e528c3c3d9914424ca6974b21ce3c9749c83568c0ac467bde32eb1643
+          echo "6e77039fcedc879ada1f74b722ffb3edc3ae0c6bf01113805a1a9a98b905029c  ci_assets/09978b-patch.tar.gz" | sha256sum -c -
+          rm -rf src && mkdir -p src
+          tar xzf /tmp/src-arch/base.tar.gz -C src
+          for p in p1 p2 p3 p4 p5 p6 p7 p8 p9; do tar xzf /tmp/src-arch/$p.tar.gz -C src; done
+          tar xzf ci_assets/09978b-patch.tar.gz -C src
+          tar xzf /tmp/src-arch/p11.tar.gz -C src
+          tar xzf /tmp/src-arch/p12.tar.gz -C src
+          echo "source assembled: base 09972 + patches 09973..09978 + fix 09978b + 09979 + 09980"
+          grep -m1 versionName src/app/build.gradle.kts
+          grep -m1 versionCode src/app/build.gradle.kts
+          sed -i 's/shasum -a 256/sha256sum/g; s/stat -f %z/stat -c %s/g' src/ci/build.sh
+          bash -n src/ci/build.sh
+          ls -la src/espi-signing.jks
+
+      - name: Locate Android SDK
+        run: |
+          set -euo pipefail
+          for c in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" /usr/local/lib/android/sdk /opt/android-sdk /opt/android /usr/local/android-sdk /root/android-sdk; do
+            if [ -n "$c" ] && [ -d "$c/platforms" ]; then export ANDROID_HOME="$c"; export ANDROID_SDK_ROOT="$c"; break; fi
+          done
+          echo "ANDROID_HOME=${ANDROID_HOME:-}"
+          test -n "${ANDROID_HOME:-}" || { echo "ERROR: no Android SDK on runner"; exit 1; }
+          echo "platforms: $(ls "$ANDROID_HOME/platforms" | tr '\n' ' ')"
+          echo "build-tools: $(ls "$ANDROID_HOME/build-tools" 2>/dev/null | tr '\n' ' ')"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+
+      - name: Build (tests + assembleDebug + assembleRelease)
+        run: |
+          set -uo pipefail
+          cd src
+          bash ci/build.sh
+
+      - name: Read version
+        id: appver
+        if: always()
+        run: |
+          if [ -f src/app/build.gradle.kts ]; then
+            VN=$(grep -m1 'versionName' src/app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
+            VC=$(grep -m1 'versionCode' src/app/build.gradle.kts | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+            echo "name=$VN" >> "$GITHUB_OUTPUT"
+            echo "code=$VC" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload release APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: espi-release
+          path: src/dist/*.apk
+          if-no-files-found: error
+
+      - name: Upload build report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: espi-report
+          path: src/report/BUILD-REPORT.txt
+          if-no-files-found: ignore
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: espi-test-report
+          path: src/app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore
+
+      - name: Publish release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.appver.outputs.name }}-${{ steps.appver.outputs.code }}-${{ github.run_number }}
+          name: Espi TV ${{ steps.appver.outputs.name }} (${{ steps.appver.outputs.code }})
+          body: |
+            versionName=${{ steps.appver.outputs.name }}
+            versionCode=${{ steps.appver.outputs.code }}
+            run=${{ github.run_number }}
+          prerelease: true
+          files: src/dist/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
